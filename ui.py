@@ -29,10 +29,13 @@ import html
 
 # --- Pro combo custom premium emoji IDs ---
 # Source: abbosahmad/telegram-premium-emojis (SKILL.md, GitHub) —
-#   * RestrictedEmoji pack (animated, for <tg-emoji> message text)
-#   * TgAndroidIcons pack (flat Material icons, for button icons)
+#   * RestrictedEmoji pack — COLOURFUL animated emojis, used for
+#     message text AND button icons wherever a match exists.
+#   * TgAndroidIcons pack — flat Material icons, only where the
+#     colourful pack has no match (back, settings, refresh, trash,
+#     card, warning).
 #   https://github.com/abbosahmad/telegram-premium-emojis/blob/HEAD/SKILL.md
-# A few slots have no match in those packs (Colombia flag, key, lock,
+# A few slots have no match in either pack (Colombia flag, key, lock,
 # ban, siren) — those keep the verified IDs from the original code.
 # NOTE: an ID is only proven by seeing it render in Telegram. If any
 # icon ever shows blank in the app, tell me which button — that one
@@ -40,32 +43,36 @@ import html
 # what Telegram shows instead, so messages never break.
 EMOJI_IDS = {
     # --- from the published packs (new) ---
-    "user": "5771887475421090729",      # TgAndroidIcons 👤
-    "id": "5258477770735885832",        # TgAndroidIcons 🆔
+    "user": "5373012449597335010",      # RestrictedEmoji 👤 colourful
+    "id": "5422683699130933153",        # RestrictedEmoji 🪪 colourful
     "clock": "5451732530048802485",     # RestrictedEmoji ⏳ timer
-    "chart": "5877485980901971030",     # TgAndroidIcons 📊 stats
-    "tick": "5920052658743283381",      # TgAndroidIcons ✅ confirm
+    "chart": "5431577498364158238",     # RestrictedEmoji 📊 colourful
+    "tick": "5427009714745517609",      # RestrictedEmoji ✅ colourful
     "cross": "5465665476971471368",     # RestrictedEmoji ❌ error
     "warn": "5258474669769497337",      # TgAndroidIcons ⚠️ warning
     "card": "5258260149037965799",      # TgAndroidIcons 💳 card
     "box": "5199749070830197566",       # RestrictedEmoji 🎁 gift / buy
-    "plane": "5875506366050734240",     # TgAndroidIcons 🚀 rocket / send
+    "plane": "5445284980978621387",     # RestrictedEmoji 🚀 colourful
     "back": "5877536313623711363",      # TgAndroidIcons ⬅️ back arrow
     "home": "5807868868886009920",      # TgAndroidIcons 🏠 home
-    "diamond": "5807465992363710697",   # TgAndroidIcons 💎 VIP
+    "diamond": "5471952986970267163",   # RestrictedEmoji 💎 colourful
     "refresh": "5260687119092817530",   # TgAndroidIcons 🔄 refresh
     "trash": "5258130763148172425",     # TgAndroidIcons 🗑 trash
     "settings": "5258420634785947640",  # TgAndroidIcons ⚙️ settings
-    "sparkles": "5877318502947229960",  # TgAndroidIcons ✨ sparkles
-    "coin": "5258368777350816286",      # TgAndroidIcons 🪙 coin
-    "fire": "6008118472066732010",      # TgAndroidIcons 🔥 fire
-    "star": "5874948844935974490",      # TgAndroidIcons ⭐️ star
+    "sparkles": "5472164874886846699",  # RestrictedEmoji ✨ colourful
+    "coin": "5379600444098093058",      # RestrictedEmoji 🪙 colourful
+    "fire": "5420315771991497307",      # RestrictedEmoji 🔥 colourful
+    "star": "5435957248314579621",      # RestrictedEmoji ⭐️ colourful
     # --- kept from the original code (no match in the new packs) ---
     "flag": "5294010206974397371",      # 🇨🇴 Colombia
     "key": "5193070340850327783",       # 🔑 API key
     "lock": "6334379984760604198",      # 🔒 locked
     "ban": "5280803324273115630",       # 🚫 ban
     "siren": "5395695537687123235",     # 🚨 alert
+    "trophy": "5409008750893734809",     # RestrictedEmoji 🏆 trophy
+    "celebration": "5436040291507247633",  # RestrictedEmoji 🎉 party
+    "crown": "5467406098367521267",       # RestrictedEmoji 👑 crown
+    "energy": "5431449001532594346",      # RestrictedEmoji ⚡️ energy
 }
 
 # Fallback emoji inside <tg-emoji> tags. MUST be a real emoji per
@@ -74,13 +81,14 @@ EMOJI_IDS = {
 # the animated custom emoji, so this emoji is never displayed
 # alongside the animated one.
 _FALLBACK = {
-    "user": "👤", "id": "🆔", "flag": "🇨🇴", "clock": "⏳",
+    "user": "👤", "id": "🪪", "flag": "🇨🇴", "clock": "⏳",
     "chart": "📊", "tick": "✅", "cross": "❌", "warn": "⚠️",
     "card": "💳", "box": "🎁", "key": "🔑", "lock": "🔒",
     "ban": "🚫", "plane": "🚀", "siren": "🚨",
     "back": "⬅️", "home": "🏠", "diamond": "💎",
     "refresh": "🔄", "trash": "🗑️", "settings": "⚙️",
     "sparkles": "✨", "coin": "🪙", "fire": "🔥", "star": "⭐️",
+    "trophy": "🏆", "celebration": "🎉", "crown": "👑", "energy": "⚡️",
 }
 
 
@@ -116,6 +124,10 @@ EMOJI_SPARKLES = tg("sparkles")
 EMOJI_COIN = tg("coin")
 EMOJI_FIRE = tg("fire")
 EMOJI_STAR = tg("star")
+EMOJI_TROPHY = tg("trophy")
+EMOJI_CELEBRATION = tg("celebration")
+EMOJI_CROWN = tg("crown")
+EMOJI_ENERGY = tg("energy")
 
 DIV = "━━━━━━━━━━━━━━━━━━━━"
 DIV_THIN = "────────────────────"
@@ -132,13 +144,30 @@ def money(amount) -> str:
         return "$0.000"
 
 
-def number_card(phone: str, cost_str: str, status_line: str) -> str:
-    """Waiting-for-OTP card."""
+def number_card(phone: str, cost_str: str, status_line: str = "") -> str:
+    """Waiting-for-OTP card — bold number on top, status on its own line."""
+    status = f"\n{status_line}" if status_line else ""
     return (
-        f"{EMOJI_FLAG} <b>Number:</b> <code>+{html.escape(str(phone))}</code> {status_line}\n"
+        f"{EMOJI_FLAG} <b>+{html.escape(str(phone))}</b>{status}\n"
         f"{EMOJI_CARD} <b>Rate:</b> <code>{html.escape(cost_str)}</code>\n\n"
         f"{EMOJI_CLOCK} <b>OTP:</b> <b>Waiting for SMS...</b>"
     )
+
+
+def bulk_report(fresh: int, unfresh: int, unknown: int,
+                delivered: int, total: int) -> str:
+    """Bulk order report: how many fresh, how many not fresh."""
+    lines = [
+        f"{EMOJI_CELEBRATION} <b>Order Report</b>",
+        DIV,
+        "",
+        f"{EMOJI_TICK} <b>Fresh:</b> <b>{fresh}</b>",
+        f"{EMOJI_CROSS} <b>Not Fresh:</b> <b>{unfresh}</b>",
+    ]
+    if unknown:
+        lines.append(f"{EMOJI_WARN} <b>Check Failed:</b> <b>{unknown}</b>")
+    lines.append(f"{EMOJI_BOX} <b>Delivered:</b> <b>{delivered}/{total}</b>")
+    return "\n".join(lines)
 
 
 def otp_card(phone: str, code: str, cost_str: str = "") -> str:
@@ -149,8 +178,7 @@ def otp_card(phone: str, code: str, cost_str: str = "") -> str:
     return (
         f"{EMOJI_FLAG} <b>Number:</b> <code>+{html.escape(str(phone))}</code>\n"
         f"{rate}"
-        f"{EMOJI_TICK} <b>OTP:</b> <b>{html.escape(str(code))}</b>\n\n"
-        f"{EMOJI_KEY} <i>Tap the code below to copy it.</i>"
+        f"{EMOJI_TICK} <b>OTP:</b> <b>{html.escape(str(code))}</b>"
     )
 
 
