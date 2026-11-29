@@ -407,7 +407,8 @@ async def background_check_and_update(bot, chat_id: int, message_id: int,
     else:
         status_key = "unknown"
 
-    card_text = number_card(phone, cost_str, badge)
+    # No status text in the card — the number button's colour shows it.
+    card_text = number_card(phone, cost_str)
     try:
         await bot.edit_message_text(
             text=card_text, chat_id=chat_id, message_id=message_id,
@@ -832,7 +833,7 @@ async def buy_single_number_process(bot, user_id: int, chat_id: int,
 
     try:
         msg = await bot.send_message(
-            chat_id, number_card(phone, cost_str, f"{EMOJI_CLOCK} Checking..."),
+            chat_id, number_card(phone, cost_str),
             reply_markup=kb.number_action_menu(aid, can_resend=can_resend, phone=phone),
             parse_mode="HTML")
     except Exception as e:
