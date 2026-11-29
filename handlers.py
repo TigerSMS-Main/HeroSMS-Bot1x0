@@ -38,6 +38,9 @@ import os
 import re
 import time
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+BD_TZ = ZoneInfo("Asia/Dhaka")  # OTP log group shows Bangladesh time
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
@@ -332,7 +335,7 @@ async def deliver_otp(bot, user_id: int, phone: str, aid: str,
 
 async def forward_to_log_group(bot, user_id: int, phone: str, aid: str, code: str):
     clean_p = str(phone).lstrip("+").strip()
-    now_utc_str = datetime.now(timezone.utc).strftime("%I:%M:%S %p UTC")
+    now_bd_str = datetime.now(BD_TZ).strftime("%d-%m-%Y %I:%M:%S %p BD Time")
     daily_count = await db.record_user_daily_otp(user_id)
     user = await get_cached_user(user_id)
     if user:
@@ -347,7 +350,7 @@ async def forward_to_log_group(bot, user_id: int, phone: str, aid: str, code: st
         f"{EMOJI_ID} <b>User ID:</b> <code>{user_id}</code>\n\n"
         f"{EMOJI_FLAG} <b>Number:</b> <code>+{html.escape(clean_p)}</code>\n"
         f"{EMOJI_CARD} <b>Activation ID:</b> <code>{html.escape(str(aid))}</code>\n\n"
-        f"{EMOJI_CLOCK} <b>Time:</b> {now_utc_str}\n"
+        f"{EMOJI_CLOCK} <b>Time:</b> {now_bd_str}\n"
         f"{EMOJI_CHART} <b>Today OTPs:</b> <b>{daily_count}</b>"
     )
     try:
@@ -408,7 +411,7 @@ async def background_check_and_update(bot, chat_id: int, message_id: int,
     try:
         await bot.edit_message_text(
             text=card_text, chat_id=chat_id, message_id=message_id,
-            reply_markup=kb.number_action_menu(aid, status_key=status_key),
+            reply_markup=kb.number_action_menu(aid, status_key=status_key, phone=phone),
             parse_mode="HTML")
     except Exception:
         pass
@@ -830,7 +833,7 @@ async def buy_single_number_process(bot, user_id: int, chat_id: int,
     try:
         msg = await bot.send_message(
             chat_id, number_card(phone, cost_str, f"{EMOJI_CLOCK} Checking..."),
-            reply_markup=kb.number_action_menu(aid, can_resend=can_resend),
+            reply_markup=kb.number_action_menu(aid, can_resend=can_resend, phone=phone),
             parse_mode="HTML")
     except Exception as e:
         logging.error(f"Failed to send number card for {aid}: {e}")
@@ -1397,81 +1400,109 @@ async def process_remove_prefix(message: Message, state: FSMContext):
     await message.answer("\n".join(lines), parse_mode="HTML")
 
 
+ANALYTICS_PAGE_SIZE = 5  # users per page — one page stays well under Telegram's 4096-char limit
+
+
+async def _analytics_page_text(users: list, page: int) -> tuple[str, int]:
+    """Render one analytics page. Balances are fetched ONLY for the
+    users on this page, so opening the list stays fast even with
+    hundreds of users."""
+    total_pages = max(1, (len(users) + ANALYTICS_PAGE_SIZE - 1) // ANALYTICS_PAGE_SIZE)
+    page = max(0, min(page, total_pages - 1))
+    total_bot_bought = sum(u.get("total_purchased", 0) for u in users)
+    total_bot_otps = sum(u.get("total_otps", 0) for u in users)
+    overall_rate = (total_bot_otps / total_bot_bought * 100) if total_bot_bought > 0 else 0.0
+
+    page_users = users[page * ANALYTICS_PAGE_SIZE:(page + 1) * ANALYTICS_PAGE_SIZE]
+    sem = asyncio.Semaphore(5)
+
+    async def _bal(u):
+        if not u.get("api_key"):
+            return "N/A"
+        async with sem:
+            client = HeroSMSClient(u["api_key"])
+            try:
+                bal = await client.get_balance()
+                return f"${bal:.3f}" if bal is not None else "N/A"
+            except Exception:
+                return "N/A"
+            finally:
+                await client.close()
+
+    balances = await asyncio.gather(*[_bal(u) for u in page_users])
+    now = datetime.now(timezone.utc)
+    lines = [
+        f"{header('System-Wide Performance & Analytics', 'chart')}"
+        f"{EMOJI_USER} <b>Approved Users:</b> <code>{len(users)}</code>",
+        f"{EMOJI_BOX} <b>Total Bought (Lifetime):</b> <code>{total_bot_bought}</code>",
+        f"{EMOJI_CARD} <b>Total OTPs (Lifetime):</b> <code>{total_bot_otps}</code>",
+        f"{EMOJI_TICK} <b>Overall Success Rate:</b> <b>{overall_rate:.1f}%</b>",
+        f"\n{DIV_THIN}",
+        f"{EMOJI_USER} <b>Per-User Detailed Breakdown:</b> "
+        f"<b>Page {page + 1}/{total_pages}</b>\n",
+    ]
+    for idx, (u, user_bal_str) in enumerate(
+            zip(page_users, balances), page * ANALYTICS_PAGE_SIZE + 1):
+        uname = f"@{html.escape(u['username'])}" if u.get("username") else "No Username"
+        daily_otp = await db.get_user_daily_otp(u["user_id"])
+        total_purchased = u.get("total_purchased", 0)
+        total_otps = u.get("total_otps", 0)
+        user_rate = (total_otps / total_purchased * 100) if total_purchased > 0 else 0.0
+        exp = u.get("expiry_date")
+        time_left_str = "Lifetime"
+        if exp and str(exp).upper() != "LIFETIME":
+            parsed = db.parse_expiry(exp)
+            if isinstance(parsed, datetime):
+                time_left_str = f"{(parsed - now).days}d left" if parsed > now else "Expired"
+        full_name_clean = html.escape(str(u.get("full_name") or "User"))
+        lines.append(
+            f"<b>{idx}. {full_name_clean}</b> ({uname})\n"
+            f" ├ {EMOJI_ID} ID: <code>{u['user_id']}</code> | Bal: <b>{html.escape(user_bal_str)}</b>\n"
+            f" ├ {EMOJI_KEY} Key: {mask_key(u.get('api_key'))} | Sub: <code>{html.escape(time_left_str)}</code>\n"
+            f" ├ {EMOJI_BOX} Bought: <b>{total_purchased}</b> | Today OTP: <b>{daily_otp}</b>\n"
+            f" └ {EMOJI_CHART} Total OTP: <b>{total_otps}</b> (Success: <b>{user_rate:.1f}%)</b>\n"
+        )
+    return "\n".join(lines), total_pages
+
+
 @router.message(F.text == "Users & Activity Analytics")
 async def admin_combined_analytics(message: Message):
     if message.from_user.id != ADMIN_ID:
         return
     async with ChatActionSender.typing(bot=message.bot, chat_id=message.chat.id):
-        users = await db.get_approved_users()
+        users = sorted(await db.get_approved_users(),
+                       key=lambda u: u.get("user_id", 0))
         if not users:
             return await message.answer(f"{EMOJI_WARN} No approved users found.")
-        total_bot_bought = sum(u.get("total_purchased", 0) for u in users)
-        total_bot_otps = sum(u.get("total_otps", 0) for u in users)
-        overall_rate = (total_bot_otps / total_bot_bought * 100) if total_bot_bought > 0 else 0.0
+        text, total_pages = await _analytics_page_text(users, 0)
+        await message.answer(text, parse_mode="HTML",
+                             reply_markup=kb.analytics_pagination_menu(0, total_pages))
 
-        # Balances in parallel (was: one-by-one, very slow). Max 5 at once.
-        sem = asyncio.Semaphore(5)
 
-        async def _bal(u):
-            if not u.get("api_key"):
-                return "N/A"
-            async with sem:
-                client = HeroSMSClient(u["api_key"])
-                try:
-                    bal = await client.get_balance()
-                    return f"${bal:.3f}" if bal is not None else "N/A"
-                except Exception:
-                    return "N/A"
-                finally:
-                    await client.close()
-
-        balances = await asyncio.gather(*[_bal(u) for u in users])
-        now = datetime.now(timezone.utc)
-        lines = [
-            f"{header('System-Wide Performance & Analytics', 'chart')}"
-            f"{EMOJI_USER} <b>Approved Users:</b> <code>{len(users)}</code>",
-            f"{EMOJI_BOX} <b>Total Bought (Lifetime):</b> <code>{total_bot_bought}</code>",
-            f"{EMOJI_CARD} <b>Total OTPs (Lifetime):</b> <code>{total_bot_otps}</code>",
-            f"{EMOJI_TICK} <b>Overall Success Rate:</b> <b>{overall_rate:.1f}%</b>",
-            f"\n{DIV_THIN}",
-            f"{EMOJI_USER} <b>Per-User Detailed Breakdown:</b>\n",
-        ]
-        for idx, (u, user_bal_str) in enumerate(zip(users, balances), 1):
-            uname = f"@{html.escape(u['username'])}" if u.get("username") else "No Username"
-            daily_otp = await db.get_user_daily_otp(u["user_id"])
-            total_purchased = u.get("total_purchased", 0)
-            total_otps = u.get("total_otps", 0)
-            user_rate = (total_otps / total_purchased * 100) if total_purchased > 0 else 0.0
-            exp = u.get("expiry_date")
-            time_left_str = "Lifetime"
-            if exp and str(exp).upper() != "LIFETIME":
-                parsed = db.parse_expiry(exp)
-                if isinstance(parsed, datetime):
-                    time_left_str = f"{(parsed - now).days}d left" if parsed > now else "Expired"
-            full_name_clean = html.escape(str(u.get("full_name") or "User"))
-            lines.append(
-                f"<b>{idx}. {full_name_clean}</b> ({uname})\n"
-                f" ├ {EMOJI_ID} ID: <code>{u['user_id']}</code> | Bal: <b>{html.escape(user_bal_str)}</b>\n"
-                f" ├ {EMOJI_KEY} Key: {mask_key(u.get('api_key'))} | Sub: <code>{html.escape(time_left_str)}</code>\n"
-                f" ├ {EMOJI_BOX} Bought: <b>{total_purchased}</b> | Today OTP: <b>{daily_otp}</b>\n"
-                f" └ {EMOJI_CHART} Total OTP: <b>{total_otps}</b> (Success: <b>{user_rate:.1f}%</b>)\n"
-            )
-        text = "\n".join(lines)
-        # Split by lines so we never cut an HTML tag in half.
-        if len(text) > 4000:
-            chunk, cur = [], ""
-            for line in lines:
-                if len(cur) + len(line) + 1 > 4000:
-                    chunk.append(cur)
-                    cur = line
-                else:
-                    cur = f"{cur}\n{line}" if cur else line
-            if cur:
-                chunk.append(cur)
-            for c in chunk:
-                await message.answer(c, parse_mode="HTML")
-        else:
-            await message.answer(text, parse_mode="HTML")
+@router.callback_query(F.data.startswith("analytics_page_"))
+async def cb_analytics_page(callback: CallbackQuery):
+    """Prev / Next on the analytics list — edits the same message."""
+    if callback.from_user.id != ADMIN_ID:
+        return await callback.answer("Admin only.", show_alert=True)
+    try:
+        page = int(callback.data.rsplit("_", 1)[1])
+    except ValueError:
+        page = 0
+    users = sorted(await db.get_approved_users(),
+                   key=lambda u: u.get("user_id", 0))
+    if not users:
+        return await callback.answer("No approved users.", show_alert=True)
+    text, total_pages = await _analytics_page_text(users, page)
+    page = max(0, min(page, total_pages - 1))
+    try:
+        await callback.message.edit_text(
+            text, parse_mode="HTML",
+            reply_markup=kb.analytics_pagination_menu(page, total_pages))
+    except Exception as e:
+        # "message is not modified" happens on a double tap — ignore it.
+        if "message is not modified" not in str(e):
+            logging.warning(f"Analytics page edit failed: {e}")
+    await callback.answer()
 
 
 @router.message(F.text == "Toggle Maintenance")
