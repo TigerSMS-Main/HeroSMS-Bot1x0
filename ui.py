@@ -10,10 +10,16 @@ IMPORTANT — Telegram button truth (tested on aiogram 3.34):
 * Message text uses the <tg-emoji> tags below, so the cards look premium.
 * Button text is clean plain text — NO unicode emoji anywhere.
   The animated premium emoji is the button icon (icon_custom_emoji_id).
-* Message text uses ONLY <tg-emoji> tags (animated). The character
-  inside each tag is a neutral mark (✦) — it is only a fallback for
-  clients that cannot show custom emoji, it is never shown as an
-  old-style emoji next to the animated one.
+* Message text uses ONLY <tg-emoji> tags (animated). The emoji
+  character inside each tag is REQUIRED by Telegram — it must be a
+  real emoji, or Telegram rejects the whole message with
+  "Bad Request: ENTITY_TEXT_INVALID" (this exact error happened
+  on 2026-11-30 in cmd_start when a neutral ✦ mark was used inside
+  the tag instead). Telegram REPLACES that inner emoji with the
+  animated custom emoji, so it is never shown next to it — it is
+  only a fallback for clients that cannot show custom emoji.
+  Button text, by contrast, stays clean plain text with NO emoji:
+  the animated icon there comes from icon_custom_emoji_id.
 
 Only emoji-ids that were already in the original handlers.py are used
 here — they are verified premium emojis. Do NOT invent new ids: an
@@ -40,10 +46,17 @@ EMOJI_IDS = {
     "siren": "5395695537687123235",
 }
 
-# Neutral mark inside <tg-emoji> tags. Telegram replaces this whole
-# tag with the animated custom emoji; the mark is only shown by
-# clients that cannot render custom emoji at all.
-_FALLBACK = {k: "✦" for k in EMOJI_IDS}
+# Fallback emoji inside <tg-emoji> tags. MUST be a real emoji per
+# slot — Telegram rejects the message (ENTITY_TEXT_INVALID) if the
+# inner text is not an emoji. Telegram replaces the whole tag with
+# the animated custom emoji, so this emoji is never displayed
+# alongside the animated one.
+_FALLBACK = {
+    "user": "👤", "id": "🆔", "flag": "🇨🇴", "clock": "⏰",
+    "chart": "📊", "tick": "✅", "cross": "❌", "warn": "⚠️",
+    "card": "💳", "box": "📦", "key": "🔑", "lock": "🔒",
+    "ban": "🚫", "plane": "🛫", "siren": "🚨",
+}
 
 
 def tg(name: str) -> str:
