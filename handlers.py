@@ -83,21 +83,21 @@ DEFAULT_MAX_PRICE = 0.145
 DEFAULT_OPERATOR = "any"
 DEFAULT_PREFIXES = ["57319"]
 
-# Must match keyboards.py button text EXACTLY (emoji included).
+# Must match keyboards.py button text EXACTLY (clean text, no emoji).
 MENU_BUTTONS = [
-    "📦 Bulk Buy Numbers",
-    "📱 Active Numbers",
-    "💳 Balance",
-    "👤 Profile",
-    "📊 Users & Activity Analytics",
-    "⚙️ Buy Config (Operator/Price)",
-    "🚫 Manage Excluded Prefixes",
-    "📢 Broadcast Message",
-    "🚫 Ban / Unban User",
-    "❌ Unapprove / Revoke Access",
-    "⏳ Extend User Subscription",
-    "⚙️ Toggle Maintenance",
-    "⬅️ Back to User Menu",
+    "Bulk Buy Numbers",
+    "Active Numbers",
+    "Balance",
+    "Profile",
+    "Users & Activity Analytics",
+    "Buy Config (Operator/Price)",
+    "Manage Excluded Prefixes",
+    "Broadcast Message",
+    "Ban / Unban User",
+    "Unapprove / Revoke Access",
+    "Extend User Subscription",
+    "Toggle Maintenance",
+    "Back to User Menu",
 ]
 
 # --- Caches (in-memory, invalidated on every write — see below) ---
@@ -582,10 +582,10 @@ async def cmd_start(message: Message, state: FSMContext):
 async def cmd_help(message: Message):
     await message.answer(
         f"{header('How to use this bot', 'key')}"
-        f"1️⃣ Send your <b>HeroSMS API Key</b> (Profile → Change API Key)\n"
-        f"2️⃣ Tap {EMOJI_BOX} <b>Bulk Buy Numbers</b> and enter 1–50\n"
-        f"3️⃣ Wait for the OTP — tap the code to copy it\n"
-        f"4️⃣ Use {EMOJI_FLAG} <b>Active Numbers</b> to cancel a number\n\n"
+        f"1. Send your <b>HeroSMS API Key</b> (Profile → Change API Key)\n"
+        f"2. Tap {EMOJI_BOX} <b>Bulk Buy Numbers</b> and enter 1–50\n"
+        f"3. Wait for the OTP — tap the code to copy it\n"
+        f"4. Use {EMOJI_FLAG} <b>Active Numbers</b> to cancel a number\n\n"
         f"{EMOJI_WARN} Cancel within 2 minutes is blocked by HeroSMS — "
         "the bot auto-cancels bad numbers after that.",
         parse_mode="HTML")
@@ -693,7 +693,7 @@ async def cb_menu_main(callback: CallbackQuery, state: FSMContext):
         reply_markup=kb.main_reply_menu(), parse_mode="HTML")
 
 
-@router.message(F.text == "👤 Profile")
+@router.message(F.text == "Profile")
 async def text_profile(message: Message):
     if await deny_if_needed(message, message.from_user.id):
         return
@@ -730,7 +730,7 @@ async def cb_change_key(callback: CallbackQuery, state: FSMContext):
     await state.set_state(BotStates.waiting_for_api_key)
 
 
-@router.message(F.text == "💳 Balance")
+@router.message(F.text == "Balance")
 async def text_balance(message: Message):
     if await deny_if_needed(message, message.from_user.id):
         return
@@ -943,7 +943,7 @@ async def cb_cancel_single(callback: CallbackQuery):
         await callback.answer(f"Error: {err}", show_alert=True)
 
 
-@router.message(F.text == "📦 Bulk Buy Numbers")
+@router.message(F.text == "Bulk Buy Numbers")
 async def text_bulk_buy(message: Message, state: FSMContext):
     if await deny_if_needed(message, message.from_user.id):
         return
@@ -1020,7 +1020,7 @@ async def process_bulk_amount(message: Message, state: FSMContext):
         await client.close()
 
 
-@router.message(F.text == "📱 Active Numbers")
+@router.message(F.text == "Active Numbers")
 async def text_active_numbers(message: Message):
     if await deny_if_needed(message, message.from_user.id):
         return
@@ -1143,7 +1143,7 @@ async def cmd_admin(message: Message):
         reply_markup=kb.admin_reply_menu(), parse_mode="HTML")
 
 
-@router.message(F.text == "⬅️ Back to User Menu")
+@router.message(F.text == "Back to User Menu")
 async def back_to_user_menu(message: Message):
     if message.from_user.id != ADMIN_ID:
         return
@@ -1151,7 +1151,7 @@ async def back_to_user_menu(message: Message):
                          reply_markup=kb.main_reply_menu(), parse_mode="HTML")
 
 
-@router.message(F.text == "⚙️ Buy Config (Operator/Price)")
+@router.message(F.text == "Buy Config (Operator/Price)")
 async def admin_buy_config(message: Message):
     if message.from_user.id != ADMIN_ID:
         return
@@ -1159,8 +1159,8 @@ async def admin_buy_config(message: Message):
     current_price = await get_active_max_price()
     text = (
         f"{header('Live Purchase Configuration', 'key')}"
-        f"🏢 <b>Target Operator:</b> <code>{html.escape(current_op.upper())}</code>\n"
-        f"💲 <b>Maximum Price:</b> <code>{money(current_price)}</code>\n\n"
+        f"{EMOJI_KEY} <b>Target Operator:</b> <code>{html.escape(current_op.upper())}</code>\n"
+        f"{EMOJI_CARD} <b>Maximum Price:</b> <code>{money(current_price)}</code>\n\n"
         "Click below to change instantly:"
     )
     await message.answer(text, reply_markup=kb.admin_config_menu(current_op, current_price),
@@ -1177,8 +1177,8 @@ async def cb_config_quick_operator(callback: CallbackQuery):
     current_price = await get_active_max_price()
     text = (
         f"{header('Live Purchase Configuration', 'key')}"
-        f"🏢 <b>Target Operator:</b> <code>{html.escape(op.upper())}</code>\n"
-        f"💲 <b>Maximum Price:</b> <code>{money(current_price)}</code>\n\n"
+        f"{EMOJI_KEY} <b>Target Operator:</b> <code>{html.escape(op.upper())}</code>\n"
+        f"{EMOJI_CARD} <b>Maximum Price:</b> <code>{money(current_price)}</code>\n\n"
         "Click below to change instantly:"
     )
     try:
@@ -1252,7 +1252,7 @@ async def cb_admin_menu_close(callback: CallbackQuery, state: FSMContext):
         pass
 
 
-@router.message(F.text == "🚫 Manage Excluded Prefixes")
+@router.message(F.text == "Manage Excluded Prefixes")
 async def admin_manage_prefixes(message: Message):
     if message.from_user.id != ADMIN_ID:
         return
@@ -1275,7 +1275,7 @@ async def cb_pfx_view(callback: CallbackQuery):
     pref_str = "\n".join([f"• <code>{html.escape(p)}</code>" for p in prefixes]) \
         if prefixes else "<i>No excluded prefixes</i>"
     await callback.message.answer(
-        f"📋 <b>All Excluded Prefixes:</b>\n\n{pref_str}", parse_mode="HTML")
+        f"{EMOJI_CHART} <b>All Excluded Prefixes:</b>\n\n{pref_str}", parse_mode="HTML")
     await callback.answer()
 
 
@@ -1371,7 +1371,7 @@ async def process_remove_prefix(message: Message, state: FSMContext):
     await message.answer("\n".join(lines), parse_mode="HTML")
 
 
-@router.message(F.text == "📊 Users & Activity Analytics")
+@router.message(F.text == "Users & Activity Analytics")
 async def admin_combined_analytics(message: Message):
     if message.from_user.id != ADMIN_ID:
         return
@@ -1408,7 +1408,7 @@ async def admin_combined_analytics(message: Message):
             f"{EMOJI_CARD} <b>Total OTPs (Lifetime):</b> <code>{total_bot_otps}</code>",
             f"{EMOJI_TICK} <b>Overall Success Rate:</b> <b>{overall_rate:.1f}%</b>",
             f"\n{DIV_THIN}",
-            "👥 <b>Per-User Detailed Breakdown:</b>\n",
+            f"{EMOJI_USER} <b>Per-User Detailed Breakdown:</b>\n",
         ]
         for idx, (u, user_bal_str) in enumerate(zip(users, balances), 1):
             uname = f"@{html.escape(u['username'])}" if u.get("username") else "No Username"
@@ -1448,7 +1448,7 @@ async def admin_combined_analytics(message: Message):
             await message.answer(text, parse_mode="HTML")
 
 
-@router.message(F.text == "⚙️ Toggle Maintenance")
+@router.message(F.text == "Toggle Maintenance")
 async def admin_toggle_maint(message: Message):
     if message.from_user.id != ADMIN_ID:
         return
@@ -1461,7 +1461,7 @@ async def admin_toggle_maint(message: Message):
         f"{EMOJI_WARN} Maintenance Mode is now: <b>{status_label}</b>", parse_mode="HTML")
 
 
-@router.message(F.text == "🚫 Ban / Unban User")
+@router.message(F.text == "Ban / Unban User")
 async def admin_req_ban(message: Message, state: FSMContext):
     if message.from_user.id != ADMIN_ID:
         return
@@ -1494,7 +1494,7 @@ async def process_ban_id(message: Message, state: FSMContext):
     await state.clear()
 
 
-@router.message(F.text == "❌ Unapprove / Revoke Access")
+@router.message(F.text == "Unapprove / Revoke Access")
 async def admin_revoke_access_req(message: Message, state: FSMContext):
     if message.from_user.id != ADMIN_ID:
         return
@@ -1530,7 +1530,7 @@ async def process_unapprove_id(message: Message, state: FSMContext):
     await state.clear()
 
 
-@router.message(F.text == "⏳ Extend User Subscription")
+@router.message(F.text == "Extend User Subscription")
 async def admin_extend_user_req(message: Message, state: FSMContext):
     if message.from_user.id != ADMIN_ID:
         return
@@ -1605,7 +1605,7 @@ async def process_extend_days(message: Message, state: FSMContext):
             await message.answer("Failed to extend subscription.")
 
 
-@router.message(F.text == "📢 Broadcast Message")
+@router.message(F.text == "Broadcast Message")
 async def admin_req_broadcast(message: Message, state: FSMContext):
     if message.from_user.id != ADMIN_ID:
         return
