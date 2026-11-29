@@ -8,8 +8,12 @@ All fixes from the HeroSMS doc review are in here. Summary:
   the background, and the webhook is only a bonus — polling is the
   reliable path (webhooks are per HeroSMS account, not per user key).
 * ONE OTP delivery path — deliver_otp() — used by webhook, poll and
-  refresh. It atomically claims the activation (db.claim_activation),
-  so an OTP can never be sent twice, stats can never double-count.
+  refresh. Each CODE is claimed atomically (db.claim_otp_code), so
+  the same code can never be sent twice, stats can never double-count
+  — but an activation can receive MULTIPLE OTPs: the first OTP no
+  longer finishes it (no setStatus 6), the card goes to "Waiting for
+  another OTP..." and a 2nd OTP can still arrive (poll / webhook)
+  or be picked up with Refresh. There is no Resend SMS button.
 * getNumberV2 cost is `activationCost`, not `cost`. Balance-diff
   guessing is gone. Activation is SAVED before the Telegram message
   is sent, so a failed send can no longer lose a paid number.
@@ -58,7 +62,7 @@ from ui import (
     EMOJI_CLOCK, EMOJI_CROSS, EMOJI_FLAG, EMOJI_ID, EMOJI_KEY,
     EMOJI_LOCK, EMOJI_PLANE, EMOJI_SIREN, EMOJI_TICK, EMOJI_USER,
     EMOJI_WARN, bulk_report, header, main_menu_text, money,
-    number_card, otp_card,
+    number_card, otp_card, otp_waiting_card,
     welcome_card,
 )
 
@@ -287,49 +291,50 @@ def format_tg_status(raw_status) -> tuple[str, bool | None]:
 # ------------------------------------------------------- OTP delivery (ONE path)
 async def deliver_otp(bot, user_id: int, phone: str, aid: str,
                       code: str, cost_str: str = "") -> bool:
-    """Deliver an OTP exactly once.
+    """Deliver ONE OTP. An activation can receive several OTPs, so
+    delivery no longer deletes the activation or finishes it on
+    HeroSMS (no setStatus 6 on the first code).
 
-    Atomic claim: only the first caller (webhook / poll / refresh)
-    gets the row. Everyone else gets None and does nothing.
+    Dedup is per-CODE: db.claim_otp_code() atomically records the
+    code, so a repeated webhook / a poll still seeing the same
+    STATUS_OK code / a double-tapped Refresh can never deliver the
+    same code twice. A DIFFERENT code (2nd OTP) is delivered normally.
     Returns True if THIS call delivered it.
     """
-    row = await db.claim_activation(aid, user_id=user_id)
-    if not row:
-        return False  # already delivered / cancelled by another path
-    phone = row.get("phone") or phone
-    cost_str = row.get("cost") or cost_str or ""
-    msg_id = row.get("message_id")
+    row = await db.get_activation(aid)
+    if not row or row.get("user_id") != user_id:
+        return False  # cancelled / finished / not yours
+    claimed = await db.claim_otp_code(aid, str(code), user_id=user_id)
+    if not claimed:
+        return False  # this exact code was already delivered
+    phone = claimed.get("phone") or phone
+    cost_str = claimed.get("cost") or cost_str or ""
+    msg_id = claimed.get("message_id")
 
-    text = otp_card(phone, code, cost_str)
+    text = otp_waiting_card(phone, code, cost_str)
+    menu = kb.otp_waiting_menu(aid, code, phone)
     try:
         if msg_id:
             await bot.edit_message_text(
                 text=text, chat_id=user_id, message_id=msg_id,
-                reply_markup=kb.otp_copy_menu(code), parse_mode="HTML")
+                reply_markup=menu, parse_mode="HTML")
         else:
             await bot.send_message(
-                user_id, text, reply_markup=kb.otp_copy_menu(code),
-                parse_mode="HTML")
+                user_id, text, reply_markup=menu, parse_mode="HTML")
     except Exception as e:
-        logging.error(f"Failed to deliver OTP for {aid} to {user_id}: {e}")
-        # The activation is already claimed/deleted, so we cannot
-        # re-deliver safely — log it instead of silently dropping it.
-        return False
+        logging.warning(f"OTP edit failed for {aid}, sending fresh message: {e}")
+        try:
+            await bot.send_message(
+                user_id, text, reply_markup=menu, parse_mode="HTML")
+        except Exception as e2:
+            logging.error(f"Failed to deliver OTP for {aid} to {user_id}: {e2}")
+            return False
 
     await db.increment_user_stats(user_id, otps=1)
     await forward_to_log_group(bot, user_id, phone, aid, code)
-
-    # Finish on HeroSMS — best effort, never blocks delivery.
-    user = await get_cached_user(user_id)
-    if user and user.get("api_key"):
-        try:
-            client = HeroSMSClient(user["api_key"])
-            try:
-                await client.set_status(aid, 6)
-            finally:
-                await client.close()
-        except Exception as e:
-            logging.warning(f"setStatus 6 failed for {aid}: {e}")
+    # NO setStatus 6 here on purpose: finishing the activation would
+    # stop HeroSMS from delivering a 2nd OTP. The activation stays
+    # open until the user cancels it or HeroSMS times it out.
     return True
 
 
@@ -489,18 +494,22 @@ async def handle_herosms_webhook(request):
 # ------------------------------------------------------------------ polling
 async def poll_sms(bot, chat_id: int, activation_id: str, phone: str,
                    client: HeroSMSClient):
-    """Poll getStatus until OTP / cancel / timeout (max 20 min).
+    """Poll getStatus until cancel / timeout (max 20 min from buy).
 
-    Uses the normalised status dict from api_client. Handles
-    wait_retry (setStatus 3, once) and wait_resend. A dict/V2
-    response no longer spins uselessly.
+    Keeps polling AFTER the first OTP — a 2nd OTP can still arrive
+    (often the first code is wrong). deliver_otp() dedups the same
+    code, so a getStatus that keeps returning the first STATUS_OK
+    code is harmless. Polls every 3s before the first OTP, every 15s
+    after it.
     """
     resend_requested = False
-    for _ in range(400):  # 400 * 3s = 20 minutes
-        await asyncio.sleep(3)
+    got_first = False
+    deadline = time.monotonic() + 20 * 60
+    while time.monotonic() < deadline:
+        await asyncio.sleep(15 if got_first else 3)
         row = await db.get_activation(activation_id)
         if not row:
-            return  # delivered by webhook/refresh, or cancelled
+            return  # cancelled / finished by the user
         try:
             res = await client.get_status(activation_id)
         except Exception:
@@ -509,11 +518,24 @@ async def poll_sms(bot, chat_id: int, activation_id: str, phone: str,
             continue
         kind = res.get("kind")
         if kind == "ok" and res.get("code"):
-            await deliver_otp(bot, chat_id, phone, activation_id,
-                              str(res["code"]), row.get("cost") or "")
-            return
+            delivered = await deliver_otp(
+                bot, chat_id, phone, activation_id,
+                str(res["code"]), row.get("cost") or "")
+            if delivered:
+                got_first = True
+            # Same code again -> deliver_otp returns False; keep
+            # waiting for a NEW (2nd) code instead of stopping.
+            continue
         if kind == "cancel":
             await db.delete_activation(activation_id)
+            if not got_first:
+                # No OTP ever came: tell the user the number is gone.
+                try:
+                    await bot.edit_message_text(
+                        "Activation cancelled.", chat_id=chat_id,
+                        message_id=row.get("message_id"), parse_mode="HTML")
+                except Exception:
+                    pass
             return
         if kind == "wait_retry" and not resend_requested:
             resend_requested = True
@@ -811,7 +833,10 @@ async def buy_single_number_process(bot, user_id: int, chat_id: int,
     phone = str(res.get("phoneNumber", "Unknown"))
     cost_val = res.get("activationCost")
     cost_str = money(cost_val) if cost_val is not None else money(active_price)
-    can_resend = bool(res.get("canGetAnotherSms", False))
+    # NO Resend button anywhere: HeroSMS returns canGetAnotherSms=true
+    # in getNumber, but that only means the activation *supports* a 2nd
+    # SMS — not that a resend is needed now. There is no resend_ button
+    # in any menu; a 2nd OTP arrives via poll / webhook / Refresh.
 
     if is_prefix_excluded(phone, excluded_prefixes):
         # Try to cancel it. If HeroSMS refuses (early-cancel window),
@@ -834,7 +859,7 @@ async def buy_single_number_process(bot, user_id: int, chat_id: int,
     try:
         msg = await bot.send_message(
             chat_id, number_card(phone, cost_str),
-            reply_markup=kb.number_action_menu(aid, can_resend=can_resend, phone=phone),
+            reply_markup=kb.number_action_menu(aid, phone=phone),
             parse_mode="HTML")
     except Exception as e:
         logging.error(f"Failed to send number card for {aid}: {e}")
@@ -891,31 +916,11 @@ async def cb_refresh_sms(callback: CallbackQuery):
         except Exception:
             pass
     elif res.get("kind") in ("wait", "wait_retry", "wait_resend"):
-        await callback.answer("Still waiting for OTP...", show_alert=True)
+        waiting = ("Still waiting for another OTP..."
+                   if row.get("last_otp") else "Still waiting for OTP...")
+        await callback.answer(waiting, show_alert=True)
     else:
         await callback.answer(f"Status: {res.get('raw', 'unknown')}", show_alert=True)
-
-
-@router.callback_query(F.data.startswith("resend_"))
-async def cb_resend_sms(callback: CallbackQuery):
-    aid = callback.data[len("resend_"):]
-    if await deny_if_needed(callback, callback.from_user.id):
-        return
-    row = await _owned_activation(callback, aid)
-    if not row:
-        return
-    user = await get_cached_user(callback.from_user.id)
-    if not user or not user.get("api_key"):
-        return
-    client = HeroSMSClient(user["api_key"])
-    try:
-        r = await client.set_status(aid, 3)
-    finally:
-        await client.close()
-    if isinstance(r, str) and "ACCESS_RETRY_GET" in r:
-        await callback.answer("New SMS requested — please wait.", show_alert=True)
-    else:
-        await callback.answer(f"Resend failed: {r or 'unknown'}", show_alert=True)
 
 
 @router.callback_query(F.data.startswith("single_cancel_"))
