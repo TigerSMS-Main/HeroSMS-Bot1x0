@@ -54,7 +54,8 @@ from ui import (
     DIV, DIV_THIN, EMOJI_BAN, EMOJI_BOX, EMOJI_CARD, EMOJI_CHART,
     EMOJI_CLOCK, EMOJI_CROSS, EMOJI_FLAG, EMOJI_ID, EMOJI_KEY,
     EMOJI_LOCK, EMOJI_PLANE, EMOJI_SIREN, EMOJI_TICK, EMOJI_USER,
-    EMOJI_WARN, header, main_menu_text, money, number_card, otp_card,
+    EMOJI_WARN, bulk_report, header, main_menu_text, money,
+    number_card, otp_card,
     welcome_card,
 )
 
@@ -178,7 +179,7 @@ def mask_key(api_key: str | None) -> str:
 async def check_allowed(user_id: int) -> tuple[bool, str]:
     """(allowed, reason). reason is '' when allowed, else a user message."""
     if user_id == ADMIN_ID:
-        return True, ""
+        return True, "", phone
     user = await get_cached_user(user_id)
     if not user:
         return False, "not_registered"
@@ -210,7 +211,7 @@ async def check_allowed(user_id: int) -> tuple[bool, str]:
     maintenance = await get_cached_setting("maintenance", "0")
     if maintenance == "1":
         return False, "maintenance"
-    return True, ""
+    return True, "", phone
 
 
 async def is_allowed(user_id: int) -> bool:
@@ -396,18 +397,19 @@ async def background_check_and_update(bot, chat_id: int, message_id: int,
     badge, is_fresh = format_tg_status(
         check_res.get(f"+{phone}") if isinstance(check_res, dict) else None)
     if is_fresh is True:
-        status_emoji = EMOJI_TICK
+        status_key = "fresh"
     elif is_fresh is False:
-        status_emoji = EMOJI_BAN if "Banned" in badge else \
-            EMOJI_LOCK if "Locked" in badge else EMOJI_CROSS
+        status_key = "banned" if "Banned" in badge else \
+            "locked" if "Locked" in badge else "registered"
     else:
-        status_emoji = EMOJI_WARN
+        status_key = "unknown"
 
-    card_text = number_card(phone, cost_str, status_emoji)
+    card_text = number_card(phone, cost_str, badge)
     try:
         await bot.edit_message_text(
             text=card_text, chat_id=chat_id, message_id=message_id,
-            reply_markup=kb.number_action_menu(aid), parse_mode="HTML")
+            reply_markup=kb.number_action_menu(aid, status_key=status_key),
+            parse_mode="HTML")
     except Exception:
         pass
     # Only auto-cancel on a DEFINITE bad result — never on unknown.
@@ -756,7 +758,7 @@ async def text_balance(message: Message):
 async def buy_single_number_process(bot, user_id: int, chat_id: int,
                                     service: str, country_id: int,
                                     client: HeroSMSClient):
-    """Buy ONE number. Returns (True, '') or (False, error_message).
+    """Buy ONE number. Returns (success, error_message, phone).
 
     Order matters (old bug): save the activation BEFORE sending the
     Telegram message, and use activationCost from getNumberV2 — never
@@ -771,7 +773,7 @@ async def buy_single_number_process(bot, user_id: int, chat_id: int,
     # Pre-check: do not start buying if we cannot afford even one.
     init_bal = await client.get_balance()
     if init_bal is not None and init_bal < active_price:
-        return False, "NO_BALANCE"
+        return False, "NO_BALANCE", ""
 
     res = None
     last_err = ""
@@ -795,11 +797,11 @@ async def buy_single_number_process(bot, user_id: int, chat_id: int,
             break
         last_err = client.last_error or last_err or "NO_NUMBERS"
         if last_err in ("NO_BALANCE", "BAD_KEY"):
-            return False, last_err
+            return False, last_err, ""
         if attempt < 2:
             await asyncio.sleep(1.0)  # back off before retrying NO_NUMBERS
     if not res or not isinstance(res, dict) or "activationId" not in res:
-        return False, last_err or "NO_NUMBERS"
+        return False, last_err or "NO_NUMBERS", ""
 
     aid = str(res["activationId"])
     phone = str(res.get("phoneNumber", "Unknown"))
@@ -833,13 +835,13 @@ async def buy_single_number_process(bot, user_id: int, chat_id: int,
     except Exception as e:
         logging.error(f"Failed to send number card for {aid}: {e}")
         # Number is saved in DB, so Active Numbers can still show it.
-        return True, ""
+        return True, "", phone
     # Update the saved row with the real message id (for OTP edits).
     await db.save_activation(aid, user_id, phone, msg.message_id, cost=cost_str)
     asyncio.create_task(background_check_and_update(
         bot, chat_id, msg.message_id, aid, phone, cost_str, client, user_id))
     asyncio.create_task(poll_sms(bot, chat_id, aid, phone, client))
-    return True, ""
+    return True, "", phone
 
 
 async def _owned_activation(callback: CallbackQuery, aid: str):
@@ -989,12 +991,15 @@ async def process_bulk_amount(message: Message, state: FSMContext):
             parse_mode="HTML")
         delivered = 0
         stopped_reason = ""
+        phones: list[str] = []
         for _ in range(amount):
-            success, err = await buy_single_number_process(
+            success, err, phone = await buy_single_number_process(
                 message.bot, message.from_user.id, message.chat.id,
                 TG_SERVICE, COLOMBIA_ID, client)
             if success:
                 delivered += 1
+                if phone and phone != "Unknown":
+                    phones.append(phone)
             else:
                 stopped_reason = err
                 # NO_NUMBERS is transient — keep trying the rest.
@@ -1015,6 +1020,27 @@ async def process_bulk_amount(message: Message, state: FSMContext):
                 f"{EMOJI_WARN} <b>Order Finished:</b> Delivered "
                 f"<b>{delivered}/{amount}</b> numbers.\n"
                 f"{EMOJI_CARD} Reason: {html.escape(str(friendly))}",
+                parse_mode="HTML")
+        # Fresh / Not Fresh report — one batch check for all numbers.
+        if phones:
+            fresh = unfresh = unknown = 0
+            try:
+                results = await asyncio.wait_for(
+                    check_telegram_numbers(phones), timeout=30.0)
+            except Exception as e:
+                logging.warning(f"Bulk fresh-check failed: {e}")
+                results = {}
+            for p in phones:
+                _, is_fresh = format_tg_status(
+                    results.get(f"+{p}") if isinstance(results, dict) else None)
+                if is_fresh is True:
+                    fresh += 1
+                elif is_fresh is False:
+                    unfresh += 1
+                else:
+                    unknown += 1
+            await message.answer(
+                bulk_report(fresh, unfresh, unknown, delivered, amount),
                 parse_mode="HTML")
     finally:
         await client.close()
@@ -1644,3 +1670,19 @@ async def process_broadcast(message: Message, state: FSMContext):
 @router.callback_query(F.data == "noop")
 async def cb_noop(callback: CallbackQuery):
     await callback.answer()
+
+
+STATUS_ALERTS = {
+    "fresh": "Fresh — this number is NOT registered on Telegram. OTP will work.",
+    "registered": "Registered — this number is already used on Telegram. It will be auto-cancelled.",
+    "banned": "Banned — Telegram banned this number. It will be auto-cancelled.",
+    "locked": "Locked — Telegram restricted this number. It will be auto-cancelled.",
+    "unknown": "Check failed — the checker could not verify this number.",
+    "checking": "Still checking this number...",
+}
+
+
+@router.callback_query(F.data.startswith("status_"))
+async def cb_status_info(callback: CallbackQuery):
+    key = callback.data[len("status_"):]
+    await callback.answer(STATUS_ALERTS.get(key, "Status unknown."))
