@@ -103,13 +103,29 @@ def back_button(callback_data: str = "menu_main") -> InlineKeyboardMarkup:
     return b.as_markup()
 
 
-def number_action_menu(activation_id: str, can_resend: bool = False) -> InlineKeyboardMarkup:
+# Status shown as a button under the number: green = Fresh,
+# red = Registered / Banned / Locked, blue = still checking.
+# Tapping it shows what the status means (see cb_status_info).
+STATUS_BUTTONS = {
+    "checking": ("Checking...", "clock", "primary"),
+    "fresh": ("Fresh", "tick", "success"),
+    "registered": ("Registered", "cross", "danger"),
+    "banned": ("Banned", "ban", "danger"),
+    "locked": ("Locked", "lock", "danger"),
+    "unknown": ("Check Failed", "warn", "primary"),
+}
+
+
+def number_action_menu(activation_id: str, can_resend: bool = False,
+                       status_key: str = "checking") -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
+    label, icon, style = STATUS_BUTTONS.get(status_key, STATUS_BUTTONS["checking"])
+    b.button(**_inline(label, icon, style, callback_data=f"status_{status_key}"))
     b.button(**_inline("Refresh OTP", "refresh", callback_data=f"refresh_{activation_id}"))
     if can_resend:
         b.button(**_inline("Resend SMS", "plane", "success", callback_data=f"resend_{activation_id}"))
     b.button(**_inline("Cancel Number", "cross", "danger", callback_data=f"single_cancel_{activation_id}"))
-    b.adjust(2, 1) if can_resend else b.adjust(2)
+    b.adjust(1, 2, 1) if can_resend else b.adjust(1, 2)
     return b.as_markup()
 
 
@@ -134,7 +150,7 @@ def otp_copy_menu(otp_code: str) -> InlineKeyboardMarkup:
     try:
         b.row(
             InlineKeyboardButton(
-                text=f"{code_str}  —  tap to copy",
+                text=code_str,
                 copy_text=CopyTextButton(text=code_str),
                 icon_custom_emoji_id=ICON["key"],
                 style="success",
