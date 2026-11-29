@@ -190,6 +190,7 @@ async def init_db():
                 phone TEXT,
                 message_id BIGINT,
                 cost TEXT,
+                last_otp TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
@@ -206,6 +207,7 @@ async def init_db():
             "ALTER TABLE activations ADD COLUMN IF NOT EXISTS phone TEXT",
             "ALTER TABLE activations ADD COLUMN IF NOT EXISTS message_id BIGINT",
             "ALTER TABLE activations ADD COLUMN IF NOT EXISTS cost TEXT",
+            "ALTER TABLE activations ADD COLUMN IF NOT EXISTS last_otp TEXT",
             "ALTER TABLE activations ADD COLUMN IF NOT EXISTS created_at "
             "TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT",
@@ -429,6 +431,53 @@ async def claim_activation(activation_id: str, user_id: int | None = None):
                 "DELETE FROM activations WHERE activation_id = $1 AND user_id = $2 RETURNING *",
                 str(activation_id), user_id)
         return dict(row) if row else None
+
+
+async def claim_otp_code(activation_id: str, code: str,
+                       user_id: int | None = None):
+    """Atomically record a delivered OTP code.
+
+    An activation can now receive MULTIPLE OTPs (1st, 2nd, ...), so
+    delivery is no longer "claim the activation once and delete it".
+    Instead each CODE is claimed once: UPDATE ... WHERE last_otp IS
+    NULL OR last_otp <> code — only the first caller (webhook / poll /
+    refresh) gets the row back. A repeated webhook or a poll that keeps
+    seeing the same STATUS_OK code gets None and delivers nothing.
+    Returns the updated row dict, or None if this code was already
+    delivered.
+    """
+    p = await get_pool()
+    async with p.acquire() as conn:
+        for attempt in range(2):
+            try:
+                if user_id is None:
+                    row = await conn.fetchrow(
+                        """UPDATE activations SET last_otp = $2
+                           WHERE activation_id = $1
+                             AND (last_otp IS NULL OR last_otp <> $2)
+                           RETURNING *""",
+                        str(activation_id), str(code))
+                else:
+                    row = await conn.fetchrow(
+                        """UPDATE activations SET last_otp = $2
+                           WHERE activation_id = $1 AND user_id = $3
+                             AND (last_otp IS NULL OR last_otp <> $2)
+                           RETURNING *""",
+                        str(activation_id), str(code), user_id)
+                return dict(row) if row else None
+            except asyncpg.exceptions.UndefinedColumnError:
+                # The last_otp column is missing (e.g. init_db's migration
+                # never ran on this DB). Without this column EVERY OTP
+                # delivery raises and the poll task dies silently — the
+                # exact "code arrives at HeroSMS but never reaches the
+                # bot" failure. Heal it in place and retry once.
+                logging.error(
+                    "last_otp column missing — adding it now and retrying")
+                await conn.execute(
+                    "ALTER TABLE activations "
+                    "ADD COLUMN IF NOT EXISTS last_otp TEXT")
+                if attempt == 1:
+                    raise
 
 
 async def delete_activation(activation_id: str):
