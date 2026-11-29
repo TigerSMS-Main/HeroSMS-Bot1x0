@@ -149,7 +149,7 @@ def number_card(phone: str, cost_str: str, status_line: str = "") -> str:
     status = f"\n{status_line}" if status_line else ""
     return (
         f"{EMOJI_FLAG} <b>+{html.escape(str(phone))}</b>{status}\n"
-        f"{EMOJI_CARD} <b>Rate:</b> <code>{html.escape(cost_str)}</code>\n\n"
+        f"{EMOJI_CARD} <b>Rate:</b> <b>{html.escape(cost_str)}</b>\n\n"
         f"{EMOJI_CLOCK} <b>OTP:</b> <b>Waiting for SMS...</b>"
     )
 
@@ -172,7 +172,7 @@ def bulk_report(fresh: int, unfresh: int, unknown: int,
 
 def otp_card(phone: str, code: str, cost_str: str = "") -> str:
     rate = (
-        f"{EMOJI_CARD} <b>Rate:</b> <code>{html.escape(cost_str)}</code>\n\n"
+        f"{EMOJI_CARD} <b>Rate:</b> <b>{html.escape(cost_str)}</b>\n\n"
         if cost_str else ""
     )
     return (
