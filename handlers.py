@@ -179,7 +179,7 @@ def mask_key(api_key: str | None) -> str:
 async def check_allowed(user_id: int) -> tuple[bool, str]:
     """(allowed, reason). reason is '' when allowed, else a user message."""
     if user_id == ADMIN_ID:
-        return True, "", phone
+        return True, ""
     user = await get_cached_user(user_id)
     if not user:
         return False, "not_registered"
@@ -211,7 +211,7 @@ async def check_allowed(user_id: int) -> tuple[bool, str]:
     maintenance = await get_cached_setting("maintenance", "0")
     if maintenance == "1":
         return False, "maintenance"
-    return True, "", phone
+    return True, ""
 
 
 async def is_allowed(user_id: int) -> bool:
