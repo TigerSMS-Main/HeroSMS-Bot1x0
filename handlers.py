@@ -454,8 +454,12 @@ async def _process_webhook_payload(data: dict) -> bool:
     bot = get_bot_instance()
     if not bot:
         return False
-    return await deliver_otp(bot, row["user_id"], row.get("phone") or "",
-                             aid, code, row.get("cost") or "")
+    try:
+        return await deliver_otp(bot, row["user_id"], row.get("phone") or "",
+                                 aid, code, row.get("cost") or "")
+    except Exception:
+        logging.exception(f"deliver_otp failed in webhook for {aid}")
+        return False
 
 
 async def handle_herosms_webhook(request):
@@ -518,9 +522,18 @@ async def poll_sms(bot, chat_id: int, activation_id: str, phone: str,
             continue
         kind = res.get("kind")
         if kind == "ok" and res.get("code"):
-            delivered = await deliver_otp(
-                bot, chat_id, phone, activation_id,
-                str(res["code"]), row.get("cost") or "")
+            try:
+                delivered = await deliver_otp(
+                    bot, chat_id, phone, activation_id,
+                    str(res["code"]), row.get("cost") or "")
+            except Exception:
+                # NEVER let one failed delivery kill the poll task —
+                # that was the silent "OTP never arrives" failure:
+                # the code sat at HeroSMS while the poll was dead.
+                logging.exception(
+                    f"deliver_otp failed in poll for {activation_id}; "
+                    "poll continues")
+                delivered = False
             if delivered:
                 got_first = True
             # Same code again -> deliver_otp returns False; keep
@@ -929,9 +942,12 @@ async def cb_refresh_sms(callback: CallbackQuery):
         return
     if res.get("kind") == "ok" and res.get("code"):
         # Edits the message to the OTP card — that IS the feedback.
-        await deliver_otp(
-            callback.bot, callback.from_user.id, row.get("phone") or "",
-            aid, str(res["code"]), row.get("cost") or "")
+        try:
+            await deliver_otp(
+                callback.bot, callback.from_user.id, row.get("phone") or "",
+                aid, str(res["code"]), row.get("cost") or "")
+        except Exception:
+            logging.exception(f"deliver_otp failed in refresh for {aid}")
     elif res.get("kind") == "cancel":
         await db.delete_activation(aid)
         try:
