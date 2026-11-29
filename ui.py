@@ -182,6 +182,19 @@ def otp_card(phone: str, code: str, cost_str: str = "") -> str:
     )
 
 
+def otp_waiting_card(phone: str, code: str, cost_str: str = "") -> str:
+    """OTP received — but the activation stays OPEN for a 2nd OTP.
+
+    The first OTP no longer finishes the number: the card stays in
+    "Waiting for another OTP..." mode, so a wrong code can be followed
+    by a second one (it arrives on its own, or via Refresh)."""
+    return (
+        otp_card(phone, code, cost_str)
+        + f"\n\n{EMOJI_CLOCK} <b>Waiting for another OTP...</b>\n"
+        + f"{EMOJI_REFRESH} <i>Wrong code? Tap Refresh below to check for a new one.</i>"
+    )
+
+
 def welcome_card() -> str:
     # <blockquote> draws Telegram's blue accent bar on the left —
     # the only coloured element Telegram allows in message text.
