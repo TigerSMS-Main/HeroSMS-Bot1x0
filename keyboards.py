@@ -117,8 +117,7 @@ STATUS_BUTTONS = {
 }
 
 
-def number_action_menu(activation_id: str, can_resend: bool = False,
-                       status_key: str = "checking",
+def number_action_menu(activation_id: str, status_key: str = "checking",
                        phone: str = "") -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
     # ONE button: the number itself, coloured by status — green when
@@ -131,13 +130,11 @@ def number_action_menu(activation_id: str, can_resend: bool = False,
         b.button(text=num, copy_text=CopyTextButton(text=num),
                  icon_custom_emoji_id=ICON["flag"], style=style)
     b.button(**_inline("Refresh", "refresh", callback_data=f"refresh_{activation_id}"))
-    if can_resend:
-        b.button(**_inline("Resend SMS", "plane", "success", callback_data=f"resend_{activation_id}"))
     b.button(**_inline("Cancel", "cross", "danger", callback_data=f"single_cancel_{activation_id}"))
     if phone:
-        b.adjust(1, 3 if can_resend else 2)
+        b.adjust(1, 2)
     else:
-        b.adjust(3 if can_resend else 2)
+        b.adjust(2)
     return b.as_markup()
 
 
@@ -188,6 +185,35 @@ def otp_copy_menu(otp_code: str) -> InlineKeyboardMarkup:
         )
     except Exception:
         b.button(**_inline(code_str, "key", callback_data="noop"))
+    return b.as_markup()
+
+
+def otp_waiting_menu(activation_id: str, otp_code: str,
+                     phone: str = "") -> InlineKeyboardMarkup:
+    """Menu shown AFTER an OTP arrives: the code (tap = copy), the
+    number (green — it worked, tap = copy), then Refresh / Cancel.
+    No Resend SMS button anywhere — a 2nd OTP arrives on its own
+    (poll / webhook) or by tapping Refresh."""
+    b = InlineKeyboardBuilder()
+    code_str = str(otp_code).strip()
+    try:
+        b.row(
+            InlineKeyboardButton(
+                text=code_str,
+                copy_text=CopyTextButton(text=code_str),
+                icon_custom_emoji_id=ICON["key"],
+                style="success",
+            )
+        )
+    except Exception:
+        b.button(**_inline(code_str, "key", callback_data="noop"))
+    if phone:
+        num = f"+{str(phone).lstrip('+')}"
+        b.button(text=num, copy_text=CopyTextButton(text=num),
+                 icon_custom_emoji_id=ICON["flag"], style="success")
+    b.button(**_inline("Refresh", "refresh", callback_data=f"refresh_{activation_id}"))
+    b.button(**_inline("Cancel", "cross", "danger", callback_data=f"single_cancel_{activation_id}"))
+    b.adjust(1, 1, 2)
     return b.as_markup()
 
 
