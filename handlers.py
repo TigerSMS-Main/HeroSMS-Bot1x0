@@ -888,39 +888,60 @@ async def _owned_activation(callback: CallbackQuery, aid: str):
 
 @router.callback_query(F.data.startswith("refresh_"))
 async def cb_refresh_sms(callback: CallbackQuery):
+    """Refresh: check HeroSMS for an OTP (or a 2nd OTP).
+
+    WHY IT FELT SLOW: Telegram shows the button's loading spinner
+    until callback.answer() is called. The old code did ALL the work
+    first — DB checks + a HeroSMS getStatus call that can take up to
+    15s — and only answered at the very end, so the spinner spun for
+    the whole 5-15s. Now the callback is answered FIRST ("Checking
+    for OTP..."), which stops the spinner instantly, and the result
+    shows up by EDITING the message (OTP card / "Activation
+    cancelled."). The checks below are done manually (no
+    deny_if_needed / _owned_activation) because those helpers answer
+    the callback themselves, and it is already answered.
+    """
     aid = callback.data[len("refresh_"):]
-    if await deny_if_needed(callback, callback.from_user.id):
+    await callback.answer("Checking for OTP...")
+    allowed, _ = await check_allowed(callback.from_user.id)
+    if not allowed:
         return
-    row = await _owned_activation(callback, aid)
+    row = await db.get_activation(aid)
     if not row:
+        return
+    if row.get("user_id") != callback.from_user.id and callback.from_user.id != ADMIN_ID:
         return
     user = await get_cached_user(callback.from_user.id)
     if not user or not user.get("api_key"):
-        return await callback.answer("Set your API Key first.", show_alert=True)
+        return
     client = HeroSMSClient(user["api_key"])
     try:
-        res = await client.get_status(aid)
+        try:
+            res = await asyncio.wait_for(client.get_status(aid), timeout=8)
+        except asyncio.TimeoutError:
+            # HeroSMS was too slow this time — the poll task keeps
+            # checking in the background, so just stop here.
+            logging.warning(f"Refresh getStatus timed out for {aid}")
+            return
     finally:
         await client.close()
     if not isinstance(res, dict):
-        return await callback.answer("Error checking status.", show_alert=True)
+        return
     if res.get("kind") == "ok" and res.get("code"):
-        delivered = await deliver_otp(
+        # Edits the message to the OTP card — that IS the feedback.
+        await deliver_otp(
             callback.bot, callback.from_user.id, row.get("phone") or "",
             aid, str(res["code"]), row.get("cost") or "")
-        await callback.answer("OTP Received!" if delivered else "OTP already delivered.")
     elif res.get("kind") == "cancel":
         await db.delete_activation(aid)
         try:
             await callback.message.edit_text("Activation cancelled.", parse_mode="HTML")
         except Exception:
             pass
-    elif res.get("kind") in ("wait", "wait_retry", "wait_resend"):
-        waiting = ("Still waiting for another OTP..."
-                   if row.get("last_otp") else "Still waiting for OTP...")
-        await callback.answer(waiting, show_alert=True)
-    else:
-        await callback.answer(f"Status: {res.get('raw', 'unknown')}", show_alert=True)
+    # wait / wait_retry / wait_resend / anything else: the card already
+    # says "Waiting for SMS..." / "Waiting for another OTP...", so
+    # there is nothing new to show — the "Checking..." toast was the
+    # feedback, and the poll task will deliver the OTP when it lands.
 
 
 @router.callback_query(F.data.startswith("single_cancel_"))
