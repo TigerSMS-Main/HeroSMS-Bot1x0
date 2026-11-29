@@ -55,7 +55,7 @@ EMOJI_IDS = {
     "plane": "5445284980978621387",     # RestrictedEmoji 🚀 colourful
     "back": "5877536313623711363",      # TgAndroidIcons ⬅️ back arrow
     "home": "5807868868886009920",      # TgAndroidIcons 🏠 home
-    "diamond": "5471952986970267163",   # RestrictedEmoji 💎 colourful
+    "diamond": "6091167179472903432",   # RestrictedEmoji 💎 colourful
     "refresh": "5260687119092817530",   # TgAndroidIcons 🔄 refresh
     "trash": "5258130763148172425",     # TgAndroidIcons 🗑 trash
     "settings": "5258420634785947640",  # TgAndroidIcons ⚙️ settings
