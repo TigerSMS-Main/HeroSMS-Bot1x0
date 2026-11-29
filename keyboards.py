@@ -188,12 +188,11 @@ def otp_copy_menu(otp_code: str) -> InlineKeyboardMarkup:
     return b.as_markup()
 
 
-def otp_waiting_menu(activation_id: str, otp_code: str,
-                     phone: str = "") -> InlineKeyboardMarkup:
-    """Menu shown AFTER an OTP arrives: the code (tap = copy), the
-    number (green — it worked, tap = copy), then Refresh / Cancel.
-    No Resend SMS button anywhere — a 2nd OTP arrives on its own
-    (poll / webhook) or by tapping Refresh."""
+def otp_waiting_menu(activation_id: str, otp_code: str) -> InlineKeyboardMarkup:
+    """Menu shown AFTER an OTP arrives: only the OTP code (tap = copy),
+    Refresh and Cancel. The number is NOT a button here — it is
+    written on top of the card, with the rate. A 2nd OTP arrives on
+    its own (poll / webhook) or by tapping Refresh."""
     b = InlineKeyboardBuilder()
     code_str = str(otp_code).strip()
     try:
@@ -207,13 +206,9 @@ def otp_waiting_menu(activation_id: str, otp_code: str,
         )
     except Exception:
         b.button(**_inline(code_str, "key", callback_data="noop"))
-    if phone:
-        num = f"+{str(phone).lstrip('+')}"
-        b.button(text=num, copy_text=CopyTextButton(text=num),
-                 icon_custom_emoji_id=ICON["flag"], style="success")
     b.button(**_inline("Refresh", "refresh", callback_data=f"refresh_{activation_id}"))
     b.button(**_inline("Cancel", "cross", "danger", callback_data=f"single_cancel_{activation_id}"))
-    b.adjust(1, 1, 2)
+    b.adjust(1, 2)
     return b.as_markup()
 
 
