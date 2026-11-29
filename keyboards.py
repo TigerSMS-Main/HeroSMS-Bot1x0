@@ -31,8 +31,11 @@ def _reply(text: str, icon: str, style: str = "primary"):
     return {"text": text, "icon_custom_emoji_id": ICON[icon], "style": style}
 
 
-def _inline(text: str, icon: str, **kw):
-    d = {"text": text, "icon_custom_emoji_id": ICON[icon]}
+def _inline(text: str, icon: str, style: str = "primary", **kw):
+    """Inline button with a colour: primary=blue, success=green, danger=red.
+    Colour rule: buy/confirm/add = green, cancel/ban/reject/back = red,
+    everything else = blue. Never all one colour in a menu."""
+    d = {"text": text, "icon_custom_emoji_id": ICON[icon], "style": style}
     d.update(kw)
     return d
 
@@ -52,7 +55,7 @@ def admin_reply_menu() -> ReplyKeyboardMarkup:
     b.button(**_reply("Users & Activity Analytics", "chart", "primary"))
     b.button(**_reply("Buy Config (Operator/Price)", "settings", "primary"))
     b.button(**_reply("Manage Excluded Prefixes", "ban", "primary"))
-    b.button(**_reply("Broadcast Message", "plane", "primary"))
+    b.button(**_reply("Broadcast Message", "plane", "success"))
     b.button(**_reply("Extend User Subscription", "clock", "success"))
     b.button(**_reply("Ban / Unban User", "ban", "danger"))
     b.button(**_reply("Unapprove / Revoke Access", "cross", "danger"))
@@ -66,22 +69,22 @@ def admin_config_menu(current_op: str, current_price: float) -> InlineKeyboardMa
     b = InlineKeyboardBuilder()
     b.button(**_inline(f"Operator: {current_op.upper()}", "key", callback_data="cfg_set_operator"))
     b.button(**_inline(f"Max Price: ${current_price:.3f}", "card", callback_data="cfg_set_price"))
-    b.button(**_inline("Set Any Operator", "sparkles", callback_data="cfg_op_any"))
+    b.button(**_inline("Set Any Operator", "sparkles", "success", callback_data="cfg_op_any"))
     b.button(**_inline("Set Claro Only", "flag", callback_data="cfg_op_claro"))
     b.button(**_inline("Set Movistar Only", "flag", callback_data="cfg_op_movistar"))
     b.button(**_inline("Set Tigo Only", "flag", callback_data="cfg_op_tigo"))
-    b.button(**_inline("Back", "back", callback_data="menu_admin_close"))
+    b.button(**_inline("Back", "back", "danger", callback_data="menu_admin_close"))
     b.adjust(2, 2, 2, 1)
     return b.as_markup()
 
 
 def prefix_manage_menu() -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
-    b.button(**_inline("Add Prefix", "tick", callback_data="pfx_add"))
-    b.button(**_inline("Remove Prefix", "warn", callback_data="pfx_remove"))
-    b.button(**_inline("Clear All", "trash", callback_data="pfx_clear_all"))
+    b.button(**_inline("Add Prefix", "tick", "success", callback_data="pfx_add"))
+    b.button(**_inline("Remove Prefix", "warn", "danger", callback_data="pfx_remove"))
+    b.button(**_inline("Clear All", "trash", "danger", callback_data="pfx_clear_all"))
     b.button(**_inline("View All", "chart", callback_data="pfx_view"))
-    b.button(**_inline("Back", "back", callback_data="menu_admin_close"))
+    b.button(**_inline("Back", "back", "danger", callback_data="menu_admin_close"))
     b.adjust(2, 2, 1)
     return b.as_markup()
 
@@ -89,14 +92,14 @@ def prefix_manage_menu() -> InlineKeyboardMarkup:
 def profile_menu() -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
     b.button(**_inline("Change API Key", "key", callback_data="profile_change_key"))
-    b.button(**_inline("Back", "back", callback_data="menu_main"))
+    b.button(**_inline("Back", "back", "danger", callback_data="menu_main"))
     b.adjust(1)
     return b.as_markup()
 
 
 def back_button(callback_data: str = "menu_main") -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
-    b.button(**_inline("Back", "back", callback_data=callback_data))
+    b.button(**_inline("Back", "back", "danger", callback_data=callback_data))
     return b.as_markup()
 
 
@@ -104,8 +107,8 @@ def number_action_menu(activation_id: str, can_resend: bool = False) -> InlineKe
     b = InlineKeyboardBuilder()
     b.button(**_inline("Refresh OTP", "refresh", callback_data=f"refresh_{activation_id}"))
     if can_resend:
-        b.button(**_inline("Resend SMS", "plane", callback_data=f"resend_{activation_id}"))
-    b.button(**_inline("Cancel Number", "cross", callback_data=f"single_cancel_{activation_id}"))
+        b.button(**_inline("Resend SMS", "plane", "success", callback_data=f"resend_{activation_id}"))
+    b.button(**_inline("Cancel Number", "cross", "danger", callback_data=f"single_cancel_{activation_id}"))
     b.adjust(2, 1) if can_resend else b.adjust(2)
     return b.as_markup()
 
@@ -117,9 +120,9 @@ def active_numbers_menu(activations: list) -> InlineKeyboardMarkup:
         aid = str(act.get("activationId", ""))
         phone = str(act.get("phoneNumber", "Unknown"))
         if aid:
-            b.button(**_inline(f"Cancel +{phone}", "ban", callback_data=f"active_cancel_{aid}"))
-    b.button(**_inline("Cancel All Active", "trash", callback_data="cancel_all_active"))
-    b.button(**_inline("Back", "back", callback_data="menu_main"))
+            b.button(**_inline(f"Cancel +{phone}", "ban", "danger", callback_data=f"active_cancel_{aid}"))
+    b.button(**_inline("Cancel All Active", "trash", "danger", callback_data="cancel_all_active"))
+    b.button(**_inline("Back", "back", "danger", callback_data="menu_main"))
     b.adjust(1)
     return b.as_markup()
 
@@ -134,6 +137,7 @@ def otp_copy_menu(otp_code: str) -> InlineKeyboardMarkup:
                 text=f"{code_str}  —  tap to copy",
                 copy_text=CopyTextButton(text=code_str),
                 icon_custom_emoji_id=ICON["key"],
+                style="success",
             )
         )
     except Exception:
@@ -147,7 +151,7 @@ def approval_duration_menu(user_id: int) -> InlineKeyboardMarkup:
     b.button(**_inline("3 Days", "clock", callback_data=f"appr_{user_id}_3"))
     b.button(**_inline("7 Days", "clock", callback_data=f"appr_{user_id}_7"))
     b.button(**_inline("30 Days", "clock", callback_data=f"appr_{user_id}_30"))
-    b.button(**_inline("Lifetime", "diamond", callback_data=f"appr_{user_id}_life"))
-    b.button(**_inline("Reject", "cross", callback_data=f"appr_{user_id}_reject"))
+    b.button(**_inline("Lifetime", "diamond", "success", callback_data=f"appr_{user_id}_life"))
+    b.button(**_inline("Reject", "cross", "danger", callback_data=f"appr_{user_id}_reject"))
     b.adjust(2, 3, 1)
     return b.as_markup()
