@@ -8,9 +8,12 @@ IMPORTANT — Telegram button truth (tested on aiogram 3.34):
   `icon_custom_emoji_id="..."` on KeyboardButton / InlineKeyboardButton.
   That is what keyboards.py does for EVERY button.
 * Message text uses the <tg-emoji> tags below, so the cards look premium.
-* Button text ALSO keeps a normal unicode emoji (📦 🔄 …) as a fallback,
-  so the button still looks good on old Telegram clients that hide the
-  custom icon.
+* Button text is clean plain text — NO unicode emoji anywhere.
+  The animated premium emoji is the button icon (icon_custom_emoji_id).
+* Message text uses ONLY <tg-emoji> tags (animated). The character
+  inside each tag is a neutral mark (✦) — it is only a fallback for
+  clients that cannot show custom emoji, it is never shown as an
+  old-style emoji next to the animated one.
 
 Only emoji-ids that were already in the original handlers.py are used
 here — they are verified premium emojis. Do NOT invent new ids: an
@@ -37,12 +40,10 @@ EMOJI_IDS = {
     "siren": "5395695537687123235",
 }
 
-_FALLBACK = {
-    "user": "👤", "id": "🆔", "flag": "🇨🇴", "clock": "⏰",
-    "chart": "📊", "tick": "✅", "cross": "❌", "warn": "⚠️",
-    "card": "💳", "box": "📦", "key": "🔑", "lock": "🔒",
-    "ban": "🚫", "plane": "🛫", "siren": "🚨",
-}
+# Neutral mark inside <tg-emoji> tags. Telegram replaces this whole
+# tag with the animated custom emoji; the mark is only shown by
+# clients that cannot render custom emoji at all.
+_FALLBACK = {k: "✦" for k in EMOJI_IDS}
 
 
 def tg(name: str) -> str:
