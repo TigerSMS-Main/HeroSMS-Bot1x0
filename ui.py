@@ -167,6 +167,10 @@ def bulk_report(fresh: int, unfresh: int, unknown: int,
     if unknown:
         lines.append(f"{EMOJI_WARN} <b>Check Failed:</b> <b>{unknown}</b>")
     lines.append(f"{EMOJI_BOX} <b>Delivered:</b> <b>{delivered}/{total}</b>")
+    lines.append("")
+    lines.append(
+        f"{EMOJI_REFRESH} <i>Wrong code? Tap Refresh on the number "
+        "to check for a new one.</i>")
     return "\n".join(lines)
 
 
@@ -183,16 +187,14 @@ def otp_card(phone: str, code: str, cost_str: str = "") -> str:
 
 
 def otp_waiting_card(phone: str, code: str, cost_str: str = "") -> str:
-    """OTP received — but the activation stays OPEN for a 2nd OTP.
+    """OTP received — card stays clean: only the number + rate on top,
+    then the OTP. No "Waiting..." line, no hint text here.
 
-    The first OTP no longer finishes the number: the card stays in
-    "Waiting for another OTP..." mode, so a wrong code can be followed
-    by a second one (it arrives on its own, or via Refresh)."""
-    return (
-        otp_card(phone, code, cost_str)
-        + f"\n\n{EMOJI_CLOCK} <b>Waiting for another OTP...</b>\n"
-        + f"{EMOJI_REFRESH} <i>Wrong code? Tap Refresh below to check for a new one.</i>"
-    )
+    The activation itself still stays OPEN for a 2nd OTP (no finish
+    on the first code) — that behaviour is unchanged, only the text
+    moved: the "wrong code? tap Refresh" instruction now lives at the
+    bottom of the order report (bulk_report) instead."""
+    return otp_card(phone, code, cost_str)
 
 
 def welcome_card() -> str:
