@@ -121,24 +121,23 @@ def number_action_menu(activation_id: str, can_resend: bool = False,
                        status_key: str = "checking",
                        phone: str = "") -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
-    label, icon, style = STATUS_BUTTONS.get(status_key, STATUS_BUTTONS["checking"])
-    # Status label — display only, NO callback (disabled=DisabledButton()): tapping
-    # it does nothing, it only shows Fresh / Registered / Banned / Locked.
-    b.button(text=label, icon_custom_emoji_id=ICON[icon], style=style,
-             disabled=DisabledButton())
-    # Copy-number button: the bought number itself — one tap copies it.
+    # ONE button: the number itself, coloured by status — green when
+    # fresh, red when registered/banned/locked, blue while checking.
+    # One tap copies the number. No "Fresh" / "Banned" / "Registered"
+    # text anywhere — the colour IS the status.
     if phone:
         num = f"+{str(phone).lstrip('+')}"
+        _, _, style = STATUS_BUTTONS.get(status_key, STATUS_BUTTONS["checking"])
         b.button(text=num, copy_text=CopyTextButton(text=num),
-                 icon_custom_emoji_id=ICON["flag"], style="primary")
+                 icon_custom_emoji_id=ICON["flag"], style=style)
     b.button(**_inline("Refresh", "refresh", callback_data=f"refresh_{activation_id}"))
     if can_resend:
         b.button(**_inline("Resend SMS", "plane", "success", callback_data=f"resend_{activation_id}"))
     b.button(**_inline("Cancel", "cross", "danger", callback_data=f"single_cancel_{activation_id}"))
     if phone:
-        b.adjust(1, 1, 3 if can_resend else 2)
-    else:
         b.adjust(1, 3 if can_resend else 2)
+    else:
+        b.adjust(3 if can_resend else 2)
     return b.as_markup()
 
 
