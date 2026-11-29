@@ -1,0 +1,27 @@
+# Render Blueprint — deploy with one click, DATABASE_URL auto-linked.
+# In Render: New > Blueprint > connect this repo.
+# Then set BOT_TOKEN (and the checker vars) in the web service env.
+services:
+  - type: web
+    name: herosms-bot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_ID
+        value: "7266067201"
+      - key: OTP_LOG_GROUP_ID
+        value: "-1004477485295"
+      - key: WEBHOOK_IP_CHECK
+        value: "0"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: herosms-db
+          property: connectionString
+databases:
+  - name: herosms-db
+    plan: free

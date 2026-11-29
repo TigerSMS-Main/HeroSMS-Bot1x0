@@ -1,0 +1,10 @@
+# NEVER commit secrets. The Render log error in Nov 2026 happened
+# because a .env with DATABASE_URL=postgresql://user:password@host:5432/dbname
+# was pushed to GitHub and Render used that placeholder host.
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+venv/
