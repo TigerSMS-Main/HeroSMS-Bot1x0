@@ -11,9 +11,11 @@ All fixes from the HeroSMS doc review are in here. Summary:
   refresh. Each CODE is claimed atomically (db.claim_otp_code), so
   the same code can never be sent twice, stats can never double-count
   — but an activation can receive MULTIPLE OTPs: the first OTP no
-  longer finishes it (no setStatus 6), the card goes to "Waiting for
-  another OTP..." and a 2nd OTP can still arrive (poll / webhook)
-  or be picked up with Refresh. There is no Resend SMS button.
+  longer finishes it (no setStatus 6), so a 2nd OTP can still arrive
+  (poll / webhook) or be picked up with Refresh. The OTP card itself
+  stays clean — only number + rate + code — and the "wrong code? tap
+  Refresh" instruction lives at the bottom of the order report.
+  There is no Resend SMS button.
 * getNumberV2 cost is `activationCost`, not `cost`. Balance-diff
   guessing is gone. Activation is SAVED before the Telegram message
   is sent, so a failed send can no longer lose a paid number.
@@ -312,7 +314,7 @@ async def deliver_otp(bot, user_id: int, phone: str, aid: str,
     msg_id = claimed.get("message_id")
 
     text = otp_waiting_card(phone, code, cost_str)
-    menu = kb.otp_waiting_menu(aid, code, phone)
+    menu = kb.otp_waiting_menu(aid, code)
     try:
         if msg_id:
             await bot.edit_message_text(
