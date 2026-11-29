@@ -27,23 +27,45 @@ invalid id renders as a blank / broken icon.
 """
 import html
 
-# --- Verified custom premium emoji IDs (from original code) ---
+# --- Pro combo custom premium emoji IDs ---
+# Source: abbosahmad/telegram-premium-emojis (SKILL.md, GitHub) —
+#   * RestrictedEmoji pack (animated, for <tg-emoji> message text)
+#   * TgAndroidIcons pack (flat Material icons, for button icons)
+#   https://github.com/abbosahmad/telegram-premium-emojis/blob/HEAD/SKILL.md
+# A few slots have no match in those packs (Colombia flag, key, lock,
+# ban, siren) — those keep the verified IDs from the original code.
+# NOTE: an ID is only proven by seeing it render in Telegram. If any
+# icon ever shows blank in the app, tell me which button — that one
+# ID gets swapped. The fallback emoji inside each <tg-emoji> tag is
+# what Telegram shows instead, so messages never break.
 EMOJI_IDS = {
-    "user": "5397693616602755866",
-    "id": "5289967908309442996",
-    "flag": "5294010206974397371",
-    "clock": "5215394081911351762",
-    "chart": "5231200819986047254",
-    "tick": "6087154735125630953",
-    "cross": "5321012601939838274",
-    "warn": "5420323339723881652",
-    "card": "5206330150433595241",
-    "box": "5298809897352193254",
-    "key": "5193070340850327783",
-    "lock": "6334379984760604198",
-    "ban": "5280803324273115630",
-    "plane": "5411563083908797492",
-    "siren": "5395695537687123235",
+    # --- from the published packs (new) ---
+    "user": "5771887475421090729",      # TgAndroidIcons 👤
+    "id": "5258477770735885832",        # TgAndroidIcons 🆔
+    "clock": "5451732530048802485",     # RestrictedEmoji ⏳ timer
+    "chart": "5877485980901971030",     # TgAndroidIcons 📊 stats
+    "tick": "5920052658743283381",      # TgAndroidIcons ✅ confirm
+    "cross": "5465665476971471368",     # RestrictedEmoji ❌ error
+    "warn": "5258474669769497337",      # TgAndroidIcons ⚠️ warning
+    "card": "5258260149037965799",      # TgAndroidIcons 💳 card
+    "box": "5199749070830197566",       # RestrictedEmoji 🎁 gift / buy
+    "plane": "5875506366050734240",     # TgAndroidIcons 🚀 rocket / send
+    "back": "5877536313623711363",      # TgAndroidIcons ⬅️ back arrow
+    "home": "5807868868886009920",      # TgAndroidIcons 🏠 home
+    "diamond": "5807465992363710697",   # TgAndroidIcons 💎 VIP
+    "refresh": "5260687119092817530",   # TgAndroidIcons 🔄 refresh
+    "trash": "5258130763148172425",     # TgAndroidIcons 🗑 trash
+    "settings": "5258420634785947640",  # TgAndroidIcons ⚙️ settings
+    "sparkles": "5877318502947229960",  # TgAndroidIcons ✨ sparkles
+    "coin": "5258368777350816286",      # TgAndroidIcons 🪙 coin
+    "fire": "6008118472066732010",      # TgAndroidIcons 🔥 fire
+    "star": "5874948844935974490",      # TgAndroidIcons ⭐️ star
+    # --- kept from the original code (no match in the new packs) ---
+    "flag": "5294010206974397371",      # 🇨🇴 Colombia
+    "key": "5193070340850327783",       # 🔑 API key
+    "lock": "6334379984760604198",      # 🔒 locked
+    "ban": "5280803324273115630",       # 🚫 ban
+    "siren": "5395695537687123235",     # 🚨 alert
 }
 
 # Fallback emoji inside <tg-emoji> tags. MUST be a real emoji per
@@ -52,10 +74,13 @@ EMOJI_IDS = {
 # the animated custom emoji, so this emoji is never displayed
 # alongside the animated one.
 _FALLBACK = {
-    "user": "👤", "id": "🆔", "flag": "🇨🇴", "clock": "⏰",
+    "user": "👤", "id": "🆔", "flag": "🇨🇴", "clock": "⏳",
     "chart": "📊", "tick": "✅", "cross": "❌", "warn": "⚠️",
-    "card": "💳", "box": "📦", "key": "🔑", "lock": "🔒",
-    "ban": "🚫", "plane": "🛫", "siren": "🚨",
+    "card": "💳", "box": "🎁", "key": "🔑", "lock": "🔒",
+    "ban": "🚫", "plane": "🚀", "siren": "🚨",
+    "back": "⬅️", "home": "🏠", "diamond": "💎",
+    "refresh": "🔄", "trash": "🗑️", "settings": "⚙️",
+    "sparkles": "✨", "coin": "🪙", "fire": "🔥", "star": "⭐️",
 }
 
 
@@ -81,6 +106,16 @@ EMOJI_LOCK = tg("lock")
 EMOJI_BAN = tg("ban")
 EMOJI_PLANE = tg("plane")
 EMOJI_SIREN = tg("siren")
+EMOJI_BACK = tg("back")
+EMOJI_HOME = tg("home")
+EMOJI_DIAMOND = tg("diamond")
+EMOJI_REFRESH = tg("refresh")
+EMOJI_TRASH = tg("trash")
+EMOJI_SETTINGS = tg("settings")
+EMOJI_SPARKLES = tg("sparkles")
+EMOJI_COIN = tg("coin")
+EMOJI_FIRE = tg("fire")
+EMOJI_STAR = tg("star")
 
 DIV = "━━━━━━━━━━━━━━━━━━━━"
 DIV_THIN = "────────────────────"
