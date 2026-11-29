@@ -155,12 +155,16 @@ def otp_card(phone: str, code: str, cost_str: str = "") -> str:
 
 
 def welcome_card() -> str:
+    # <blockquote> draws Telegram's blue accent bar on the left —
+    # the only coloured element Telegram allows in message text.
     return (
         f"{EMOJI_TICK} <b>Welcome to Premium Bot!</b>\n"
         f"{DIV}\n\n"
+        f"<blockquote>"
         f"{EMOJI_FLAG} <b>Colombia • Telegram</b> numbers\n"
         f"{EMOJI_CLOCK} OTP in seconds — fresh numbers only\n"
-        f"{EMOJI_CARD} Pay only for what you buy\n\n"
+        f"{EMOJI_CARD} Pay only for what you buy"
+        f"</blockquote>\n\n"
         f"Please send your <b>HeroSMS API Key</b> to get started:"
     )
 
@@ -169,9 +173,11 @@ def main_menu_text(name: str) -> str:
     return (
         f"{EMOJI_USER} <b>Welcome back, {html.escape(name or 'User')}!</b>\n"
         f"{DIV}\n\n"
+        f"<blockquote>"
         f"{EMOJI_BOX} <b>Bulk Buy</b> — buy 1–50 numbers at once\n"
         f"{EMOJI_FLAG} <b>Active Numbers</b> — see &amp; cancel live numbers\n"
         f"{EMOJI_CARD} <b>Balance</b> — check your HeroSMS balance\n"
-        f"{EMOJI_CHART} <b>Profile</b> — stats, expiry &amp; API key\n\n"
+        f"{EMOJI_CHART} <b>Profile</b> — stats, expiry &amp; API key"
+        f"</blockquote>\n\n"
         f"{EMOJI_PLANE} <i>Choose an option below:</i>"
     )
