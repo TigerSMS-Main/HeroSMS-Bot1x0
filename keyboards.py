@@ -14,10 +14,11 @@ keyboards.py — every button carries an animated premium emoji.
 * callback_data is always < 64 bytes (Telegram limit).
 """
 from aiogram.types import (
+    CopyTextButton,
+    DisabledButton,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     ReplyKeyboardMarkup,
-    CopyTextButton,
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 
@@ -117,15 +118,45 @@ STATUS_BUTTONS = {
 
 
 def number_action_menu(activation_id: str, can_resend: bool = False,
-                       status_key: str = "checking") -> InlineKeyboardMarkup:
+                       status_key: str = "checking",
+                       phone: str = "") -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
     label, icon, style = STATUS_BUTTONS.get(status_key, STATUS_BUTTONS["checking"])
-    b.button(**_inline(label, icon, style, callback_data=f"status_{status_key}"))
-    b.button(**_inline("Refresh OTP", "refresh", callback_data=f"refresh_{activation_id}"))
+    # Status label — display only, NO callback (disabled=DisabledButton()): tapping
+    # it does nothing, it only shows Fresh / Registered / Banned / Locked.
+    b.button(text=label, icon_custom_emoji_id=ICON[icon], style=style,
+             disabled=DisabledButton())
+    # Copy-number button: the bought number itself — one tap copies it.
+    if phone:
+        num = f"+{str(phone).lstrip('+')}"
+        b.button(text=num, copy_text=CopyTextButton(text=num),
+                 icon_custom_emoji_id=ICON["flag"], style="primary")
+    b.button(**_inline("Refresh", "refresh", callback_data=f"refresh_{activation_id}"))
     if can_resend:
         b.button(**_inline("Resend SMS", "plane", "success", callback_data=f"resend_{activation_id}"))
-    b.button(**_inline("Cancel Number", "cross", "danger", callback_data=f"single_cancel_{activation_id}"))
-    b.adjust(1, 2, 1) if can_resend else b.adjust(1, 2)
+    b.button(**_inline("Cancel", "cross", "danger", callback_data=f"single_cancel_{activation_id}"))
+    if phone:
+        b.adjust(1, 1, 3 if can_resend else 2)
+    else:
+        b.adjust(1, 3 if can_resend else 2)
+    return b.as_markup()
+
+
+def analytics_pagination_menu(page: int, total_pages: int) -> InlineKeyboardMarkup:
+    """Prev / page number / Next for the admin analytics list."""
+    b = InlineKeyboardBuilder()
+    if page > 0:
+        b.button(**_inline("Prev", "back", callback_data=f"analytics_page_{page - 1}"))
+    else:
+        b.button(text="Prev", icon_custom_emoji_id=ICON["back"],
+                 style="primary", disabled=DisabledButton())
+    b.button(text=f"{page + 1}/{total_pages}", callback_data="noop")
+    if page < total_pages - 1:
+        b.button(**_inline("Next", "plane", callback_data=f"analytics_page_{page + 1}"))
+    else:
+        b.button(text="Next", icon_custom_emoji_id=ICON["plane"],
+                 style="primary", disabled=DisabledButton())
+    b.adjust(3)
     return b.as_markup()
 
 
