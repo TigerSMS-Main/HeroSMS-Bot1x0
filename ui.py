@@ -64,7 +64,7 @@ EMOJI_IDS = {
     "fire": "5420315771991497307",      # RestrictedEmoji 🔥 colourful
     "star": "5435957248314579621",      # RestrictedEmoji ⭐️ colourful
     # --- kept from the original code (no match in the new packs) ---
-    "flag": "5294010206974397371",      # 🇨🇴 Colombia
+    "flag": "5460673956174388280",      # 🇨🇴 Colombia
     "key": "5193070340850327783",       # 🔑 API key
     "lock": "6334379984760604198",      # 🔒 locked
     "ban": "5280803324273115630",       # 🚫 ban
